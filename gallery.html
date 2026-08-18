@@ -1,0 +1,296 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Gallery/Lightbox Demo</title>
+    <meta charset="UTF-8" />
+    <meta lang="en-us" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        background: #333;
+        font-family: sans-serif;
+      }
+      h1 {
+        color: #ddd;
+        text-align: center;
+      }
+      .thumbnail-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        grid-template-rows: 200px auto;
+        gap: 16px;
+        object-fit: cover;
+        margin: auto;
+        min-height: 100vh;
+      }
+
+      .thumbnail-image {
+        overflow: hidden;
+        border-radius: 8px;
+        border: 1px solid #333;
+      }
+
+      .thumbnail-image:hover {
+        border: 1px solid white;
+        transform: scale(1.02);
+        cursor: pointer;
+      }
+
+      dialog {
+        position: relative;
+        background: #444;
+        border: none;
+        padding: 8px;
+        border-radius: 8px;
+      }
+      .close-dialog {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+      }
+
+      dialog:focus-visible {
+        outline: none;
+      }
+      figure {
+        margin: 12px;
+      }
+      figcaption {
+        margin-top: 20px;
+        text-align: center;
+        text-transform: capitalize;
+        color: #aaa;
+      }
+      figcaption .next {
+        margin-left: 10px;
+        outline: none;
+        box-shadow: none;
+      }
+      figcaption .next:hover,
+      figcaption .prev:hover {
+        outline: solid white;
+        cursor: pointer;
+      }
+      figcaption .prev {
+        margin-right: 10px;
+        outline: none;
+        box-shadow: none;
+      }
+      .center-image {
+        border-radius: 8px;
+      }
+      .caption-text {
+        display: inline-block;
+        max-width: 20rem;
+        width: 100%;
+      }
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .center-image img {
+        max-height: 95vh;
+        max-width: 95vw;
+      }
+
+      dialog.center-image {
+        opacity: 0;
+        transform: scale(0.25);
+        transition:
+          opacity 0.3s ease,
+          transform 0.3s ease,
+          display 0.3s allow-discrete,
+          overlay 0.3s allow-discrete;
+      }
+
+      dialog.center-image[open] {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      /* starting point for the opening transition */
+      @starting-style {
+        dialog.center-image[open] {
+          opacity: 0;
+          transform: scale(0.25);
+        }
+      }
+
+      dialog.center-image::backdrop {
+        background: rgba(0, 0, 0, 0);
+        backdrop-filter: blur(0);
+        transition:
+          background-color 0.3s ease,
+          backdrop-filter 0.3s ease,
+          display 0.3s allow-discrete,
+          overlay 0.3s allow-discrete;
+      }
+
+      dialog.center-image[open]::backdrop {
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+      }
+
+      @starting-style {
+        dialog.center-image[open]::backdrop {
+          background-color: rgba(0, 0, 0, 0);
+          backdrop-filter: blur(0);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <main>
+      <h1>Gallery/Lightbox Demo</h1>
+      <div id="thumbnails" class="thumbnail-container">
+        <div class="thumbnail-image">
+          <img
+            id="image-1"
+            src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2018/12/2232bScruffy-139x79-crop.jpg"
+            data-src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2018/12/2232bScruffy.jpg"
+            data-prev="image-3"
+            data-next="image-2"
+            alt="image of scruffy"
+          />
+        </div>
+        <div class="thumbnail-image">
+          <img
+            id="image-2"
+            src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2017/07/8309bExoGliderjpg-139x79-crop.jpg"
+            data-src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2017/07/8309bExoGliderjpg.jpg"
+            data-prev="image-1"
+            data-next="image-3"
+            alt="image of an exo glider"
+          />
+        </div>
+        <div class="thumbnail-image">
+          <img
+            id="image-3"
+            src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2017/07/137e2Exosuit-139x79-crop.jpg"
+            data-src="https://d3qqidoz8mm2hm.cloudfront.net/wp-content/uploads/2017/07/137e2Exosuit.jpg"
+            data-prev="image-2"
+            data-next="image-1"
+            alt="image of a group of exo suits"
+          />
+        </div>
+      </div>
+    </main>
+    <footer></footer>
+    <script>
+      "use strict";
+
+      // helper to generate caption text
+      const genCaptionText = (tgt, imageCount) =>
+        `${tgt.alt} (${tgt.id.split("-")[1]} of ${imageCount})`;
+
+      // helper to avoid boiler plate
+      const getCurrentSrcImage = (el) => {
+        const dialogImage = el.querySelector("figure img");
+        return document.getElementById(dialogImage.dataset.imageId);
+      };
+
+      // this is where most of the work gets done
+      function bootstrapPage() {
+        const modal = document.getElementById("lightbox");
+        modal.addEventListener("click", (e) => {
+          if (e.target.tagName.toLowerCase() === "dialog") {
+            e.stopPropagation();
+            modal.close();
+          }
+        });
+
+        const imageCount = document
+          .getElementById("thumbnails")
+          .getElementsByTagName("img").length;
+
+        // closes over imageCount and modal
+        const switchDialogImageTo = (newId) => {
+          const nextImg = document.getElementById(newId);
+          const caption = genCaptionText(nextImg, imageCount);
+          modal.querySelector(".caption-text").textContent = caption;
+          const dImg = modal.querySelector("figure img");
+          dImg.dataset.imageId = newId;
+          dImg.src = nextImg.dataset.src;
+          dImg.alt = nextImg.alt;
+        };
+
+        // keyboard handling
+        modal.addEventListener("keydown", (e) => {
+          if (e.code === "ArrowRight") {
+            const srcImg = getCurrentSrcImage(modal);
+            switchDialogImageTo(srcImg.dataset.next);
+          } else if (e.code === "ArrowLeft") {
+            const srcImg = getCurrentSrcImage(modal);
+            switchDialogImageTo(srcImg.dataset.prev);
+          }
+        });
+
+        // gallery click handler
+        const galleryClickHandler = (e) => {
+          let tgt = e.target;
+          if (tgt.tagName.toLowerCase() !== "img") {
+            return;
+          }
+          const caption = genCaptionText(tgt, imageCount);
+          modal.innerHTML = `
+                <button class="close-dialog" aria-label="Close">X</button>
+                <figure>
+                   <img src=${tgt.dataset.src} />
+                    <figcaption>
+                <button class="prev" aria-label="previous image"> &#x25C0; </button>
+                    <span aria-live="polite" class="caption-text">
+                  ${caption}
+                    </span>
+                    <button class="next" aria-label="next image"> &#x25B6;</button>
+                  </figcaption>
+                </figure>
+
+`;
+
+          // initialise image-Id data attribute on dialog image
+          modal.querySelector("figure img").dataset.imageId = tgt.id;
+
+          // button handlers
+          const prevBtn = modal.querySelector(".prev");
+          const nextBtn = modal.querySelector(".next");
+          const closeBtn = modal.querySelector(".close-dialog");
+
+          // next image handler
+          nextBtn.addEventListener("click", (e) => {
+            const srcImage = getCurrentSrcImage(modal);
+            switchDialogImageTo(srcImage.dataset.next);
+          });
+
+          // previous image handler
+          prevBtn.addEventListener("click", (e) => {
+            const srcImage = getCurrentSrcImage(modal);
+            switchDialogImageTo(srcImage.dataset.prev);
+          });
+
+          // handle mouse click on close button
+          closeBtn.addEventListener("click", (e) => {
+            modal.close();
+          });
+
+          // display modal
+          modal.showModal();
+        };
+
+        // add click handler to gallery of images
+        document
+          .querySelector(".thumbnail-container")
+          .addEventListener("click", galleryClickHandler);
+      }
+
+      // Wait for page to load before enhancing it
+      document.addEventListener("DOMContentLoaded", bootstrapPage);
+    </script>
+    <dialog id="lightbox" class="center-image"></dialog>
+  </body>
+</html>
